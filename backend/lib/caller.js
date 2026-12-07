@@ -31,7 +31,14 @@ const CONTACTS_FILE = path.join(__dirname, '..', 'data', 'contacts.json');
 const SYNC_SERVICE_NAME = 'sql-analytics-calls';
 const FINAL = new Set(['completed', 'busy', 'no-answer', 'failed', 'canceled']);
 
-const calls = new Map(); // call sid → { name, phone, questions, doc, threadId, startedAt, result }
+// call sid → { name, label, phone, questions, service, doc, threadId, startedAt, result }
+// persisted so a backend restart doesn't lose calls that are still ringing / being summarised
+const CALLS_FILE = path.join(__dirname, '..', 'data', 'calls.json');
+const calls = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(CALLS_FILE, 'utf8'))); } catch { return []; } })());
+function persistCalls() {
+    const recent = [...calls.entries()].sort((a, b) => b[1].startedAt - a[1].startedAt).slice(0, 100);
+    try { fs.writeFileSync(CALLS_FILE, JSON.stringify(Object.fromEntries(recent))); } catch (err) { console.warn('[Caller] Could not save call log:', err.message); }
+}
 
 // ── Twilio REST ──────────────────────────────────────────────────────────
 async function twilio(method, url, form) {
@@ -154,7 +161,7 @@ async function findPhone(name, { turns = [], dbPath }) {
 }
 
 // ── understanding the request ────────────────────────────────────────────
-const CALL_RE = /\b(call|phone|ring|dial)\b/i;
+const CALL_RE = /\b(call|phone|ring|dial|redial)\b/i;
 const SAVE_RE = /\b(save|remember|store|add)\b.*\b(number|contact|phone)\b|\b(number|phone|mobile)\s+(of\s+\w+\s+)?is\b|'s\s+(phone\s+|mobile\s+)?number\s+is\b/i;
 
 const isCallRequest = text => CALL_RE.test(text) && !/\bcall[- ]to[- ]action\b/i.test(text) && !SAVE_RE.test(text);
@@ -169,9 +176,13 @@ Return ONLY JSON: {"name":"person to call, '' if only a number is given","phone"
   → "Have you updated the document for the previous weeks?"). Split multiple questions into separate items.
 - Never invent a phone number.`;
 
-async function parseCallRequest(message, turns) {
+const AGAIN_RE = /\b(again|redial|re-?call|retry|once more|same (person|number|question)|call (him|her|them) back|call back)\b/i;
+
+async function parseCallRequest(message, turns, lastCall = null) {
     const convo = turns.slice(-4).map(t => `User: ${t.question}\nAssistant: ${String(t.answer || '').slice(0, 600)}`).join('\n\n');
-    const r = await invokeLLM(PARSE_PROMPT, `${convo ? `CONVERSATION:\n${convo}\n\n` : ''}MESSAGE: ${message}`,
+    const prev = lastCall ? `PREVIOUS CALL: to ${lastCall.name || 'a number'}${lastCall.phone ? ` (${lastCall.phone})` : ''}, questions asked: ${JSON.stringify(lastCall.questions)}\n` +
+        '(If the message says "again", "call back", "him/her" etc. it means this same person; with no new question, reuse those questions.)\n\n' : '';
+    const r = await invokeLLM(PARSE_PROMPT, `${prev}${convo ? `CONVERSATION:\n${convo}\n\n` : ''}MESSAGE: ${message}`,
         { json: true, maxTokens: 500, temperature: 0, reasoningEffort: 'low' });
     const questions = (Array.isArray(r.questions) ? r.questions : []).map(q => String(q).trim()).filter(Boolean).slice(0, 6);
     let name = String(r.name || '').trim();
@@ -179,7 +190,20 @@ async function parseCallRequest(message, turns) {
     const typedNumber = [...message.matchAll(PHONE_RE)].some(m => digits(m[1]).length >= 10);
     const mentioned = name && name.toLowerCase().split(/\s+/).some(part => part.length > 1 && message.toLowerCase().includes(part));
     if (typedNumber && !mentioned) name = '';
-    return { name, phone: String(r.phone || '').trim(), questions };
+    let phone = String(r.phone || '').trim();
+    let qs = questions;
+
+    // "call again" / "call him back" / "redial": same person, and the same questions unless new ones were given
+    if (lastCall && !typedNumber) {
+        const again = AGAIN_RE.test(message);
+        const sameName = name && lastCall.name && name.toLowerCase() === lastCall.name.toLowerCase();
+        const pronoun = /\b(him|her|them)\b/i.test(message);
+        if (again || sameName || (pronoun && !name) || (pronoun && sameName)) {
+            if (again || sameName || !name) { name = lastCall.name || name; phone = lastCall.phone; }
+            if (!qs.length || (again && !/\bask\b/i.test(message))) qs = lastCall.questions;
+        }
+    }
+    return { name, phone, questions: qs };
 }
 
 // ── placing the call ─────────────────────────────────────────────────────
@@ -209,15 +233,20 @@ async function handleCallRequest({ message, thread, dbPath, threadId }) {
     const missing = missingConfig();
     if (missing.length) return { content: `📞 Calling isn't set up yet. Missing in .env: **${missing.join(', ')}**.` };
 
-    const req = await parseCallRequest(message, thread.turns);
+    const req = await parseCallRequest(message, thread.turns, thread.lastCall);
+    if (!req.questions.length && AGAIN_RE.test(message) && !thread.lastCall) {
+        return { content: "There's no earlier call in this chat to repeat. Say who to call and what to ask, e.g. *\"call Srikar on 93xxxxxxxx and ask if the report is ready\"*." };
+    }
     if (!req.questions.length) {
         return { content: `What should I ask${req.name ? ` ${req.name}` : ''}? For example: *"call ${req.name || 'Charan'} and ask if the report for last week is updated"*.` };
     }
 
     // a number counts only if it literally appears in the message or in this chat
-    const haystack = digits(`${message}\n${thread.turns.map(t => `${t.question} ${t.answer}`).join('\n')}`);
+    const haystack = digits(`${message}\n${thread.lastCall?.phone || ''}\n${thread.turns.map(t => `${t.question} ${t.answer}`).join('\n')}`);
     let phone = req.phone && digits(req.phone).length >= 8 && haystack.includes(digits(req.phone)) ? req.phone : null;
-    let source = phone ? (digits(message).includes(digits(req.phone)) ? 'your message' : 'this conversation') : null;
+    let source = !phone ? null
+        : digits(message).includes(digits(req.phone)) ? 'your message'
+        : thread.lastCall && thread.lastCall.phone === normalizePhone(req.phone) ? 'the previous call' : 'this conversation';
     if (!phone) {
         const raw = [...message.matchAll(PHONE_RE)].map(m => m[1]).find(p => digits(p).length >= 10);
         if (raw) { phone = raw; source = 'your message'; }
@@ -233,6 +262,15 @@ async function handleCallRequest({ message, thread, dbPath, threadId }) {
                 ? `I couldn't find a phone number for **${req.name}** in your contacts, this chat, the documents or the database.\n\nTell me once and I'll remember it: *"save ${req.name}'s number as 93xxxxxxxx"*, or say *"call ${req.name} on 93xxxxxxxx and ask …"*.`
                 : 'Who should I call? Give a name I can look up or a phone number.'
         };
+    }
+    if (to === normalizePhone(FROM())) return { content: "📞 That's the app's own Twilio number, so I can't call it." };
+
+    // don't ring the same person twice at once
+    for (const [sid, c] of calls) {
+        if (c.phone === to && !c.result && Date.now() - c.startedAt < 15 * 60 * 1000) {
+            const st = await getCallStatus(sid).catch(() => ({ final: true }));
+            if (!st.final) return { content: `📞 I'm already on a call with **${c.label}** (${st.content}). Wait for it to finish, then ask again.` };
+        }
     }
     if (req.name && source === 'your message') saveContact(req.name, to);
 
@@ -259,6 +297,8 @@ async function handleCallRequest({ message, thread, dbPath, threadId }) {
     }
 
     calls.set(call.sid, { name: req.name, label: req.name || mask(to), phone: to, questions: req.questions, service, doc, threadId, startedAt: Date.now(), result: null });
+    persistCalls();
+    thread.lastCall = { name: req.name, phone: to, questions: req.questions };
     console.log(`[Caller] Calling ${req.name || to} (${mask(to)}, from ${source}) → ${call.sid}: ${req.questions.join(' | ')}`);
     const who = req.name ? `**${req.name}**` : `**${mask(to)}**`;
     return {
@@ -280,7 +320,7 @@ async function handleSaveContact(message) {
 const STATUS_TEXT = { queued: 'Dialling…', initiated: 'Dialling…', ringing: 'Ringing…', 'in-progress': 'On the call…' };
 
 async function summarise(c, data) {
-    const qa = c.questions.map((q, i) => ({ q, a: data.answers?.[i] })).filter(x => x.a);
+    const qa = c.questions.map((q, i) => ({ q, a: data.answers?.[i] })).filter(x => x.a && x.a !== '(no answer)');
     const who = c.name || 'They';
     if (!qa.length) return `📞 The call with **${c.name || mask(c.phone)}** connected, but no answer was captured.`;
 
@@ -320,7 +360,8 @@ async function getCallStatus(sid) {
     else content = `📞 The call to **${c.name || mask(c.phone)}** ${call.status === 'canceled' ? 'was cancelled' : 'failed'}.`;
     if (call.status === 'completed' && call.duration) content += `\n\n_Call duration: ${call.duration}s_`;
 
-    c.result = { status: call.status, final: true, content, answered: (data.answers || []).length > 0, name: c.name, questions: c.questions };
+    c.result = { status: call.status, final: true, content, answered: (data.answers || []).some(a => a && a !== '(no answer)'), name: c.name, questions: c.questions };
+    persistCalls();
     console.log(`[Caller] ${sid} → ${call.status}, ${(data.answers || []).length} answer(s)`);
     return c.result;
 }

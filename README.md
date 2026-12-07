@@ -173,9 +173,9 @@ The first start after installing downloads the embedding model (~35 MB). The fir
 
 | Part | Where | How |
 |---|---|---|
-| Frontend | Vercel project `data-2-nlp` (git-connected) | root `vercel.json` builds `frontend/`. `VITE_API_URL` (Vercel env) = backend URL |
+| Frontend | Vercel project `data-2-nlp` (git-connected to `fighterkcs/d2nlp`) | root `vercel.json` builds `frontend/`. `VITE_API_URL` (Vercel env) = backend URL |
 | Backend | AWS EC2 (Amazon Linux 2023) at `~/app/backend` | `pm2` (process `sql-agent`, starts on boot) behind **Caddy** (HTTPS, Let's Encrypt) at `https://13-204-84-176.sslip.io` |
-| Voice agent | Vercel project `voice-agent` | `cd voice-agent && npx vercel deploy --prod` |
+| Voice agent | Vercel project `voice-agent` (git-connected, Root Directory `voice-agent`) | deploys on every push to `main` |
 
 The hosted backend requires `APP_ACCESS_KEY` (sent by the website as `x-access-key`; the site asks for it once). Only origins in `CORS_ORIGINS` may call it from a browser. The EC2 security group must allow inbound **80** and **443**.
 

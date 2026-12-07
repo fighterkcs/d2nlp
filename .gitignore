@@ -49,3 +49,4 @@ voice-agent/.vercel/
 
 .vercel
 .env*
+backend/data/calls.json

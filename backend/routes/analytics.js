@@ -74,11 +74,19 @@ function remember(thread, question, r) {
 router.post('/query', async (req, res) => {
     const prompt = String(req.body?.prompt || '').trim();
     const db = req.body?.db || process.env.SQLITE_DB;
-    const mode = req.body?.mode === 'action' ? 'action' : 'search';
+    let mode = req.body?.mode === 'action' ? 'action' : 'search';
     const source = req.body?.source === 'docs' ? 'docs' : 'data';
     const threadId = req.body?.threadId || crypto.randomUUID();
 
     if (!prompt) return res.status(400).json({ success: false, threadId, content: 'Please type a question.' });
+    if (prompt.length > 2000) return res.status(400).json({ success: false, threadId, content: 'That message is too long (max 2,000 characters). Please shorten it.' });
+
+    // Clear commands typed in the main bar ("call Srikar …", "mail this to …", "every Monday …") are handled
+    // exactly as in the 🔔 panel instead of being run as a data question.
+    if (mode === 'search' && (/^\s*(please\s+|can you\s+|could you\s+)?(call|phone|ring|dial|redial|mail|e-?mail|send|forward|schedule|every|alert|remind|notify|save)\b/i.test(prompt)
+        || /\b(show|list|delete|remove)\s+(my\s+)?(triggers?|schedules?|alerts?)\b/i.test(prompt))) {
+        mode = 'action';
+    }
     if (!db) return res.status(400).json({ success: false, threadId, content: 'Select a database first.' });
 
     const thread = getThread(threadId);
@@ -91,6 +99,8 @@ router.post('/query', async (req, res) => {
         if (mode === 'action' && caller.isCallRequest(prompt)) {
             console.log(`\n[Call] "${prompt}"`);
             const r = await caller.handleCallRequest({ message: prompt, thread, dbPath: db, threadId });
+            // keep the request in the conversation so "call him again" / "call back" have context
+            thread.turns = [...thread.turns, { question: prompt, route: 'call', answer: r.content }].slice(-MAX_TURNS);
             return res.json({ success: true, threadId, route: 'action', content: r.content, call: r.call || null });
         }
 

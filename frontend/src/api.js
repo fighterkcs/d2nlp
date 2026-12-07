@@ -15,7 +15,14 @@ export async function apiFetch(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   const key = getAccessKey();
   if (key) headers['x-access-key'] = key;
-  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  // 502/503/504 come from the HTTPS proxy while the backend restarts (e.g. during a deploy): the request
+  // never reached the app, so it is safe to retry. Waits up to ~30 s before giving up.
+  let res;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`${BASE}${path}`, { ...options, headers });
+    if (![502, 503, 504].includes(res.status) || attempt >= 5) break;
+    await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+  }
   if (res.status === 401) {
     localStorage.removeItem(KEY_STORAGE);
     window.dispatchEvent(new Event('auth-required'));

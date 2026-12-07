@@ -42,7 +42,7 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
       setMessages(m => [...m, { from: 'ai', text: data.content || 'Done.' }]);
       if (data.call) onCallStarted?.(data.call); // the call's progress and result show up in the main chat
     } catch {
-      setMessages(m => [...m, { from: 'ai', text: 'Could not reach the backend.' }]);
+      setMessages(m => [...m, { from: 'ai', text: "The server didn't respond (it may be restarting). Please try again in a moment." }]);
     } finally {
       setLoading(false);
       loadTriggers();

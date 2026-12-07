@@ -144,8 +144,9 @@ export default function ChatInterface({ db, error, threadId, setThreadId, rag, s
         attempts: data.attempts || 0,
         error: !res.ok
       }]);
+      if (data.call) trackCall(data.call); // "call …" typed in the main bar
     } catch {
-      setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'ai', text: 'Could not reach the backend. Make sure it is running.', error: true }]);
+      setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'ai', text: "The server didn't respond (it may be restarting). Please try again in a moment.", error: true }]);
     } finally {
       setLoading(false);
     }
