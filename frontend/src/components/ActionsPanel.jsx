@@ -2,14 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import SendIcon from '@mui/icons-material/Send';
 import Markdown from './Markdown';
 
-const HINTS = [
-  'mail this to name@example.com',
-  'every Monday at 9am mail revenue by campaign to name@example.com',
-  'alert me at name@example.com when completed revenue today is below 500'
-];
-
-/** Bell panel: mailing and triggers. General questions go in the main search bar. */
-export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion, onClose }) {
+/** Bell panel on an answer: type anything — mail it, schedule it, set an alert, manage triggers, call someone or ask a question. */
+export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion, onClose, onCallStarted }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -45,6 +39,7 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
       const data = await res.json();
       if (data.threadId) setThreadId(data.threadId);
       setMessages(m => [...m, { from: 'ai', text: data.content || 'Done.' }]);
+      if (data.call) onCallStarted?.(data.call); // the call's progress and result show up in the main chat
     } catch {
       setMessages(m => [...m, { from: 'ai', text: 'Could not reach the backend.' }]);
     } finally {
@@ -75,11 +70,6 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
       )}
 
       <div className="actions-log">
-        {messages.length === 0 && (
-          <div className="actions-hints">
-            {HINTS.map(h => <button key={h} onClick={() => setInput(h)}>{h}</button>)}
-          </div>
-        )}
         {messages.map((m, i) => (
           <div key={i} className={m.from === 'user' ? 'actions-msg-user' : 'actions-msg-ai'}>
             {m.from === 'user' ? m.text : <Markdown>{m.text}</Markdown>}
@@ -95,7 +85,7 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && send()}
-          placeholder="Mail, schedule or alert…"
+          placeholder="Type anything…"
           disabled={loading}
         />
         <button onClick={send} disabled={loading}><SendIcon style={{ fontSize: 16 }} /></button>

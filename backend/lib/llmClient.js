@@ -6,11 +6,13 @@
  *
  *   HF_TOKEN   – HuggingFace access token (needs Inference Provider credits)
  *   HF_MODEL   – default Qwen/Qwen3.8-27B (mid-size, strong at SQL, widely served)
+ *   VISION_MODEL – default Qwen/Qwen3-VL-8B-Instruct (describes uploaded images for RAG)
  *   LLM_BASE_URL – default https://router.huggingface.co/v1 (override only for testing)
  */
 
 const HF_TOKEN = process.env.HF_TOKEN;
 const HF_MODEL = process.env.HF_MODEL || 'Qwen/Qwen3.8-27B';
+const VISION_MODEL = process.env.VISION_MODEL || 'Qwen/Qwen3-VL-8B-Instruct';
 const BASE_URL = (process.env.LLM_BASE_URL || 'https://router.huggingface.co/v1').replace(/\/$/, '');
 const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS) || 90_000;
 const REASONING_BUDGET = Number(process.env.LLM_REASONING_TOKENS) || 3000;
@@ -30,7 +32,7 @@ function extractJson(text) {
     try { return JSON.parse(s); } catch { return null; }
 }
 
-async function callOnce(messages, { temperature, maxTokens }) {
+async function callOnce(messages, { temperature, maxTokens, model = HF_MODEL, reasoningEffort }) {
     if (!HF_TOKEN) throw new Error('HF_TOKEN is missing in .env.');
 
     const controller = new AbortController();
@@ -41,7 +43,7 @@ async function callOnce(messages, { temperature, maxTokens }) {
             signal: controller.signal,
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${HF_TOKEN}` },
             // Qwen3 "thinks" first and that reasoning counts toward max_tokens, so add a reasoning allowance
-            body: JSON.stringify({ model: HF_MODEL, messages, temperature, max_tokens: maxTokens + REASONING_BUDGET })
+            body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens + REASONING_BUDGET, ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}) })
         });
         const body = await res.text();
         if (!res.ok) {
@@ -54,6 +56,8 @@ async function callOnce(messages, { temperature, maxTokens }) {
         const data = JSON.parse(body);
         const content = cleanContent(data?.choices?.[0]?.message?.content);
         if (!content) {
+            const u = data?.usage || {};
+            console.warn(`[LLM] Empty answer: finish=${data?.choices?.[0]?.finish_reason} prompt=${u.prompt_tokens} completion=${u.completion_tokens} reasoning=${u.completion_tokens_details?.reasoning_tokens} max=${maxTokens + REASONING_BUDGET} provider=${data?.provider || '?'}`);
             const err = new Error(`Model returned no answer text (finish_reason: ${data?.choices?.[0]?.finish_reason || 'unknown'}).`);
             err.status = 'empty';
             throw err;
@@ -65,20 +69,24 @@ async function callOnce(messages, { temperature, maxTokens }) {
 }
 
 /**
- * invokeLLM(system, user, { temperature, maxTokens, json })
+ * invokeLLM(system, user, { temperature, maxTokens, json, reasoningEffort })
+ * reasoningEffort: 'low' | 'medium' | 'high' caps Qwen3's thinking (sent as reasoning_effort).
  * Returns text, or a parsed object when json=true. Retries once on 429/5xx
  * and once when JSON was requested but not returned.
  */
-async function invokeLLM(system, user, { temperature = 0.1, maxTokens = 1200, json = false } = {}) {
+async function invokeLLM(system, user, { temperature = 0.1, maxTokens = 1200, json = false, reasoningEffort } = {}) {
     const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
 
     let text;
     try {
-        text = await callOnce(messages, { temperature, maxTokens });
+        text = await callOnce(messages, { temperature, maxTokens, reasoningEffort });
     } catch (err) {
         if (err.status === 429 || err.status === 'empty' || err.status >= 500 || err.name === 'AbortError') {
             await new Promise(r => setTimeout(r, 1500));
-            text = await callOnce(messages, { temperature, maxTokens });
+            // out of tokens (runaway reasoning) → retry once with low reasoning effort and a bigger budget
+            text = await callOnce(messages, err.status === 'empty'
+                ? { temperature, maxTokens: maxTokens * 2, reasoningEffort: 'low' }
+                : { temperature, maxTokens, reasoningEffort });
         } else {
             throw err;
         }
@@ -91,9 +99,21 @@ async function invokeLLM(system, user, { temperature = 0.1, maxTokens = 1200, js
 
     messages.push({ role: 'assistant', content: text },
         { role: 'user', content: 'Return ONLY the JSON object, nothing else. Start with { and end with }.' });
-    const retry = extractJson(await callOnce(messages, { temperature: 0, maxTokens }));
+    const retry = extractJson(await callOnce(messages, { temperature: 0, maxTokens, reasoningEffort: 'low' }));
     if (retry) return retry;
     throw new Error('The model did not return valid JSON.');
 }
 
-module.exports = { invokeLLM, HF_MODEL };
+/** describeImage(dataUrl) → text: a factual description of an image plus any text in it (for RAG indexing). */
+async function describeImage(dataUrl) {
+    const messages = [{
+        role: 'user',
+        content: [
+            { type: 'text', text: 'Describe this image factually and in detail for a search index: what it shows, every visible number, label, table value and piece of text (transcribe it), and what any chart or diagram says. No preamble.' },
+            { type: 'image_url', image_url: { url: dataUrl } }
+        ]
+    }];
+    return callOnce(messages, { temperature: 0, maxTokens: 900, model: VISION_MODEL });
+}
+
+module.exports = { invokeLLM, describeImage, HF_MODEL, VISION_MODEL };

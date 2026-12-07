@@ -297,6 +297,14 @@ function plainSummary(rows) {
     return `Found **${rows.length} results**.`;
 }
 
+// Users are marketing / program managers: performance results get a short, concrete next step
+const SUGGESTION_RULE = `
+If the result is a business-performance figure (revenue, spend, ROAS, CAC, orders, cancellations, channels, campaigns, products,
+segments, cities, trends), finish with a blank line and "**💡 Suggestion:**" followed by 1–2 short, concrete actions a marketing
+manager could take, justified by these numbers (e.g. shift budget from the weakest to the strongest performer, investigate a drop).
+Read each number for what it measures (revenue is not spend or budget) and do not invent figures.
+Skip the suggestion for simple lookups (one record's details, a name, a yes/no, a plain list).`;
+
 async function synthesizeResponseNode(state) {
     const rows = state.rows || [];
     const visualization = buildVisualization(rows, state.plan || {}, state.sql);
@@ -307,14 +315,14 @@ async function synthesizeResponseNode(state) {
         const sys = textMode
             ? `You are a business data analyst. Answer the question directly from the result rows as well-formatted Markdown:
 a one-line direct answer first, then bullets or a compact Markdown table if there are several items. Bold the key numbers.
-Use only numbers that appear in the rows. No SQL, no headings, no preamble.`
+Use only numbers that appear in the rows. No SQL, no headings, no preamble.${SUGGESTION_RULE}`
             : `You are a business data analyst. Write a 2–3 sentence insight in Markdown that answers the question with the actual numbers
 (bold the key figures). For rankings/breakdowns name the leader and the notable gap or trend; for a single number state it with brief context.
-Use only numbers that appear in the rows. No SQL, no headings, no bullet lists.`;
+Use only numbers that appear in the rows. No SQL, no headings, no bullet lists (except the suggestion).${SUGGESTION_RULE}`;
         try {
             content = await invokeLLM(sys,
                 `Question: ${state.analysisQuestion}\nRow count: ${rows.length}\nRows${rows.length > 40 ? ' (first 40)' : ''}: ${JSON.stringify(rows.slice(0, 40))}`,
-                { temperature: 0.2, maxTokens: 700 });
+                { temperature: 0.2, maxTokens: 900 });
         } catch (err) {
             console.warn(`[Agent] Summary failed, using plain summary: ${err.message}`);
         }
@@ -428,7 +436,7 @@ async function createTriggerNode(state) {
                 `- **Email to:** ${t.emails.join(', ')}`,
                 next ? `- **Next run:** ${new Date(next).toLocaleString()}` : null,
                 '',
-                'It runs every time on schedule while the backend is running. Manage it from **⏰ Triggers** in the top bar.'
+                'It runs every time on schedule while the backend is running. Type *\"show my triggers\"* here to see or remove them.'
             ].filter(v => v !== null).join('\n'),
             actions: [{ type: 'trigger_created', id: t.id }]
         };
@@ -450,7 +458,7 @@ async function listTriggersNode() {
 async function deleteTriggerNode(state) {
     const all = triggers.listTriggers();
     const id = state.parsed?.trigger_id || (state.question.match(/trg_[a-f0-9]+/i) || [])[0] || (all.length === 1 ? all[0].id : null);
-    if (!id) return { content: 'Which trigger should I delete? Say e.g. *"delete trigger trg_1a2b3c4d"* (see **⏰ Triggers**).' };
+    if (!id) return { content: 'Which trigger should I delete? Say e.g. *"delete trigger trg_1a2b3c4d"* (type *"show my triggers"* to see the ids).' };
     return { content: triggers.deleteTrigger(id) ? `🗑️ Deleted trigger \`${id}\`.` : `No trigger with id \`${id}\`.` };
 }
 
@@ -502,4 +510,30 @@ async function runAgent({ question, dbPath, history = [], previous = null, lastE
     };
 }
 
-module.exports = { runAgent, graph, MAX_RETRIES };
+/**
+ * runSqlOnly({ question, dbPath, metadataText, history }) → { sql, rows, plan } | { error }
+ * generate → guardrail → execute with the same self-repair loop, but no prose summary.
+ * Used by the advisor, which runs several analyses and writes one combined answer.
+ */
+async function runSqlOnly({ question, dbPath, metadataText, history = [] }) {
+    const st = { analysisQuestion: question, dbPath, metadataText, history, retryCount: 0, error: null, plan: null, sql: null };
+    while (true) {
+        Object.assign(st, await generateSqlNode(st));
+        if (st.done) return { error: 'not answerable from the database' };
+        const { errorHistory: _g, ...g } = await validateGuardrailNode(st);
+        Object.assign(st, g);
+        if (!st.error) {
+            const { errorHistory: _e, ...e } = await executeSqlNode(st);
+            Object.assign(st, e);
+            if (!st.error) return { sql: st.sql, rows: st.rows || [], plan: st.plan };
+        }
+        if (st.retryCount >= MAX_RETRIES) return { error: st.error };
+    }
+}
+
+/** True when a message asks to mail / schedule / alert / manage triggers (rather than ask a question). */
+function isActionRequest(text) {
+    return extractEmails(text).length > 0 || ACTION_RE.test(text) || /trg_[a-f0-9]+/i.test(text);
+}
+
+module.exports = { runAgent, runSqlOnly, isActionRequest, graph, MAX_RETRIES };

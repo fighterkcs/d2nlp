@@ -71,9 +71,18 @@ async function runTrigger(id) {
             if (!conditionRows.length) return finish('condition_not_met', 'no email sent');
         }
 
-        const { runAgent } = require('./sqlAgentGraph'); // lazy: avoids a require cycle
-        const result = await runAgent({ question: t.question, dbPath: t.db, forceQuery: true });
-        if (!result.sql) return finish('error', result.content);
+        // lazy requires avoid a require cycle. Advice questions ("how can we improve ROAS?") get the full
+        // multi-analysis recommendations each time; everything else is one SQL answer.
+        const { isAdvice } = require('./orchestrator');
+        let result;
+        if (isAdvice(t.question)) {
+            result = await require('./advisorGraph').runAdvisor({ question: t.question, dbPath: t.db });
+            if (!result.content) return finish('error', 'the advisor returned no answer');
+            if (result.basedOn?.length) result.content += `\n\n**Based on:** ${result.basedOn.join(' · ')}`;
+        } else {
+            result = await require('./sqlAgentGraph').runAgent({ question: t.question, dbPath: t.db, forceQuery: true });
+            if (!result.sql) return finish('error', result.content);
+        }
 
         await sendReport({
             to: t.emails,

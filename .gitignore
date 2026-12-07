@@ -12,6 +12,10 @@ dist/
 
 # Runtime data
 backend/data/triggers.json
+# uploaded documents' FAISS index + chunk texts (private)
+backend/data/rag/
+# downloaded embedding model + OCR language data
+backend/.cache/
 *.db-journal
 *.db-wal
 *.db-shm
@@ -33,3 +37,8 @@ Thumbs.db
 venv/
 __pycache__/
 *.pyc
+
+# phone-call feature
+backend/data/contacts.json
+.vercel/
+voice-agent/.vercel/
