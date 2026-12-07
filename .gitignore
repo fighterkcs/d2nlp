@@ -42,3 +42,10 @@ __pycache__/
 backend/data/contacts.json
 .vercel/
 voice-agent/.vercel/
+
+# SSH keys - never commit
+*.pem
+*.key
+
+.vercel
+.env*

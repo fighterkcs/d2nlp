@@ -260,3 +260,10 @@ body {
 .based-on { font-size: 12px; color: #475569; }
 .based-on b { color: #334155; }
 .route-label.call { color: #059669; }
+
+/* ── Access key screen (hosted backend) ─────────── */
+.key-gate { margin: 18vh auto 0; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+.key-title { font-weight: 600; color: #334155; }
+.key-gate input { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; outline: none; }
+.key-gate input:focus { border-color: #6366f1; }
+.key-gate button { padding: 10px; border: none; border-radius: 10px; background: #6366f1; color: white; font-weight: 600; cursor: pointer; }

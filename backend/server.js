@@ -4,6 +4,7 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 
@@ -18,8 +19,21 @@ const PORT = process.env.PORT || 3001;
 // Localhost only by default: the API can send email from your account, so don't expose it on the network
 const HOST = process.env.HOST || '127.0.0.1';
 
-app.use(cors({ origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] }));
+// Browsers may call the API from localhost (dev) and from the origins in CORS_ORIGINS (e.g. the Vercel frontend)
+const extraOrigins = (process.env.CORS_ORIGINS || '').split(',').map(o => o.trim().replace(/\/+$/, '')).filter(Boolean);
+app.use(cors({ origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/, ...extraOrigins] }));
 app.use(express.json({ limit: '1mb' }));
+
+// Public deployments: APP_ACCESS_KEY must be sent as the x-access-key header on every /api call
+// (the API can send email, place phone calls and spend LLM credits). Unset locally = open.
+const ACCESS_KEY = process.env.APP_ACCESS_KEY || '';
+app.use('/api', (req, res, next) => {
+    if (!ACCESS_KEY || req.method === 'OPTIONS') return next();
+    const given = Buffer.from(String(req.get('x-access-key') || ''));
+    const expected = Buffer.from(ACCESS_KEY);
+    if (given.length === expected.length && crypto.timingSafeEqual(given, expected)) return next();
+    res.status(401).json({ success: false, error: 'Access key required.' });
+});
 
 app.use('/api/db', require('./routes/database'));
 app.use('/api/analytics', require('./routes/analytics'));
@@ -39,6 +53,7 @@ app.get('/api/health', async (req, res) => {
 
 app.listen(PORT, HOST, async () => {
     console.log(`⚡ SQL Analytics Agent backend on http://${HOST}:${PORT}`);
+    if (ACCESS_KEY) console.log('   Auth:  access key required');
     console.log(`   Model: ${HF_MODEL} (HuggingFace${process.env.HF_TOKEN ? '' : ' — ⚠️ HF_TOKEN missing'})`);
     console.log(`   Data:  ${DATA_DIR} → ${listDatabases().join(', ') || '(no .db files)'}`);
     initTriggers();

@@ -169,6 +169,24 @@ Tests: `npm test` in `backend/` runs a full conversation (charts, text, mail, sc
 
 The first start after installing downloads the embedding model (~35 MB). The first image upload downloads the OCR language data (~10 MB). Both are cached in `backend/.cache/`.
 
+## Hosting
+
+| Part | Where | How |
+|---|---|---|
+| Frontend | Vercel project `data-2-nlp` (git-connected) | root `vercel.json` builds `frontend/`. `VITE_API_URL` (Vercel env) = backend URL |
+| Backend | AWS EC2 (Amazon Linux 2023) at `~/app/backend` | `pm2` (process `sql-agent`, starts on boot) behind **Caddy** (HTTPS, Let's Encrypt) at `https://13-204-84-176.sslip.io` |
+| Voice agent | Vercel project `voice-agent` | `cd voice-agent && npx vercel deploy --prod` |
+
+The hosted backend requires `APP_ACCESS_KEY` (sent by the website as `x-access-key`; the site asks for it once). Only origins in `CORS_ORIGINS` may call it from a browser. The EC2 security group must allow inbound **80** and **443**.
+
+Update the backend on the server:
+
+```
+tar -czf backend.tgz --exclude=node_modules --exclude=.cache --exclude=data/rag --exclude=data/contacts.json --exclude=data/triggers.json backend
+scp -i testing.pem backend.tgz ec2-user@13.204.84.176:/tmp/
+ssh -i testing.pem ec2-user@13.204.84.176 "cd ~/app && tar -xzf /tmp/backend.tgz && cd backend && npm ci --omit=dev && pm2 restart sql-agent"
+```
+
 ## Notes
 
 - Triggers are saved in `backend/data/triggers.json` and are re-scheduled every time the backend starts. They **only fire while the backend is running**. To run them around the clock, keep it running as a service (e.g. `pm2` or Windows Task Scheduler).

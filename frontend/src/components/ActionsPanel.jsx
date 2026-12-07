@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import SendIcon from '@mui/icons-material/Send';
 import Markdown from './Markdown';
+import { apiFetch } from '../api';
 
 /** Bell panel on an answer: type anything — mail it, schedule it, set an alert, manage triggers, call someone or ask a question. */
 export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion, onClose, onCallStarted }) {
@@ -11,7 +12,7 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
   const endRef = useRef(null);
   const panelRef = useRef(null);
 
-  const loadTriggers = () => fetch('/api/triggers').then(r => r.json()).then(d => setTriggers(d.triggers || [])).catch(() => {});
+  const loadTriggers = () => apiFetch('/api/triggers').then(r => r.json()).then(d => setTriggers(d.triggers || [])).catch(() => {});
   useEffect(() => { loadTriggers(); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, loading]);
 
@@ -31,7 +32,7 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
     setInput('');
     setLoading(true);
     try {
-      const res = await fetch('/api/analytics/query', {
+      const res = await apiFetch('/api/analytics/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: text, db, threadId, mode: 'action', sourceQuestion })
@@ -49,7 +50,7 @@ export default function ActionsPanel({ db, threadId, setThreadId, sourceQuestion
   };
 
   const remove = async (id) => {
-    await fetch(`/api/triggers/${id}`, { method: 'DELETE' });
+    await apiFetch(`/api/triggers/${id}`, { method: 'DELETE' });
     loadTriggers();
   };
 

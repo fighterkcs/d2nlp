@@ -5,6 +5,7 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import ActionsPanel from './ActionsPanel';
 import VisualizationCard from './VisualizationCard';
 import Markdown from './Markdown';
+import { apiFetch } from '../api';
 
 const ACCEPT = '.pdf,.docx,.doc,.txt,.md,.csv,.tsv,.json,.log,.html,.htm,.xml,.yaml,.yml,.rtf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff';
 const METRIC_LABELS = { faithfulness: 'Faithfulness', answer_relevancy: 'Answer relevancy', context_precision: 'Context precision' };
@@ -71,7 +72,7 @@ export default function ChatInterface({ db, error, threadId, setThreadId, rag, s
     const form = new FormData();
     files.forEach(f => form.append('files', f));
     try {
-      const res = await fetch('/api/rag/upload', { method: 'POST', body: form });
+      const res = await apiFetch('/api/rag/upload', { method: 'POST', body: form });
       const data = await res.json();
       if (data.status) setRag(data.status);
       const failed = (data.results || []).filter(r => !r.ok).map(r => ({ name: r.name, error: r.error }));
@@ -96,7 +97,7 @@ export default function ChatInterface({ db, error, threadId, setThreadId, rag, s
     const poll = async () => {
       polls += 1;
       try {
-        const r = await fetch(`/api/analytics/calls/${call.id}`).then(res => res.json());
+        const r = await apiFetch(`/api/analytics/calls/${call.id}`).then(res => res.json());
         if (r.final) return update({ text: r.content, hasData: !!r.mailable });
         update({ text: `📞 Call with **${call.name}**: ${r.content}` });
       } catch { /* keep polling */ }
@@ -107,7 +108,7 @@ export default function ChatInterface({ db, error, threadId, setThreadId, rag, s
   };
 
   const removeDoc = async (id) => {
-    const res = await fetch(`/api/rag/docs/${id}`, { method: 'DELETE' }).catch(() => null);
+    const res = await apiFetch(`/api/rag/docs/${id}`, { method: 'DELETE' }).catch(() => null);
     const data = await res?.json().catch(() => null);
     if (data?.status) setRag(data.status);
   };
@@ -121,7 +122,7 @@ export default function ChatInterface({ db, error, threadId, setThreadId, rag, s
     setLoading(true);
 
     try {
-      const res = await fetch('/api/analytics/query', {
+      const res = await apiFetch('/api/analytics/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: queryText, db, threadId, mode: 'search', source: askDocs ? 'docs' : 'data' })

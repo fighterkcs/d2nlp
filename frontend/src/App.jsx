@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Header from './components/Header';
 import ChatInterface from './components/ChatInterface';
+import { apiFetch, setAccessKey } from './api';
 
 export default function App() {
   const [db, setDb] = useState('');
@@ -8,16 +9,26 @@ export default function App() {
   const [threadId, setThreadId] = useState(null);
   const [rag, setRag] = useState({ ready: false, state: 'starting', docs: [] }); // document engine status
   const [source, setSource] = useState('data');                                 // 'data' (database) | 'docs' (uploaded files)
+  const [needKey, setNeedKey] = useState(false);  // hosted backend asked for the access key
+  const [session, setSession] = useState(0);      // bumps after the key is entered, to reload
+  const [keyInput, setKeyInput] = useState('');
 
   useEffect(() => {
-    fetch('/api/db/list')
-      .then(r => r.json())
-      .then(d => (d.defaultDb ? setDb(d.defaultDb) : setError('No database found in backend/data.')))
-      .catch(() => setError('Cannot reach the backend. Is it running on port 3001?'));
+    const onAuth = () => setNeedKey(true);
+    window.addEventListener('auth-required', onAuth);
+    return () => window.removeEventListener('auth-required', onAuth);
   }, []);
 
+  useEffect(() => {
+    setError('');
+    apiFetch('/api/db/list')
+      .then(r => (r.status === 401 ? null : r.json()))
+      .then(d => { if (d) (d.defaultDb ? setDb(d.defaultDb) : setError('No database found in backend/data.')); })
+      .catch(() => setError('Cannot reach the backend. Is it running?'));
+  }, [session]);
+
   const refreshRag = useCallback(() =>
-    fetch('/api/rag/status').then(r => r.json()).then(s => { setRag(s); return s; }).catch(() => null), []);
+    apiFetch('/api/rag/status').then(r => r.json()).then(s => { setRag(s); return s; }).catch(() => null), []);
 
   // poll until the embedder + FAISS index have finished loading
   useEffect(() => {
@@ -28,10 +39,31 @@ export default function App() {
     };
     tick();
     return () => clearTimeout(timer);
-  }, [refreshRag]);
+  }, [refreshRag, session]);
 
   // no documents left → fall back to the database
   useEffect(() => { if (!rag.docs?.length && source === 'docs') setSource('data'); }, [rag.docs, source]);
+
+  if (needKey) {
+    const submit = (e) => {
+      e.preventDefault();
+      if (!keyInput.trim()) return;
+      setAccessKey(keyInput);
+      setKeyInput('');
+      setNeedKey(false);
+      setSession(n => n + 1);
+    };
+    return (
+      <div className="app-container">
+        <Header source={source} setSource={setSource} docCount={0} />
+        <form className="key-gate" onSubmit={submit}>
+          <div className="key-title">Enter the access key</div>
+          <input type="password" autoFocus value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder="Access key" />
+          <button type="submit">Continue</button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="app-container">
