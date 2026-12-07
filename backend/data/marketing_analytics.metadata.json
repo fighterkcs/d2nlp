@@ -1,0 +1,931 @@
+{
+  "database": {
+    "file": "marketing_analytics.db",
+    "name": "Marketing Analytics",
+    "description": "E-commerce marketing performance data: paid campaigns, the customers they acquire, the orders those customers place and the products in each order. Used to measure revenue, ROI/ROAS, acquisition and retention by channel, campaign, city and product category.",
+    "domain": "marketing",
+    "notes": [
+      "One row per campaign / customer / order / order line. Amounts are in the store currency (not stated in the data).",
+      "Orders Sep–Dec 2026; customer signups Apr–Sep 2026; campaigns started Sep–Oct 2026."
+    ],
+    "sizeBytes": 126976,
+    "tableCount": 4,
+    "totalRows": 1269,
+    "hasSemanticLayer": true,
+    "profiledAt": "2026-12-07T08:31:30.005Z"
+  },
+  "tables": [
+    {
+      "name": "campaigns",
+      "type": "table",
+      "description": "Marketing campaigns with their planned budget and actual spend.",
+      "grain": "one row per campaign",
+      "synonyms": [
+        "campaign",
+        "ads",
+        "marketing campaigns",
+        "promotions"
+      ],
+      "rowCount": 6,
+      "primaryKey": [
+        "id"
+      ],
+      "foreignKeys": [],
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "role": "identifier",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "primaryKey": true,
+          "description": "Campaign identifier (camp_01 …)."
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "topValues": [
+            {
+              "value": "YouTube Tech Creators",
+              "count": 1
+            },
+            {
+              "value": "Weekly Retention Digest",
+              "count": 1
+            },
+            {
+              "value": "Meta Dynamic Retargeting",
+              "count": 1
+            },
+            {
+              "value": "LinkedIn B2B Outreach",
+              "count": 1
+            },
+            {
+              "value": "Google Search Brand",
+              "count": 1
+            },
+            {
+              "value": "Festive Insta Reels",
+              "count": 1
+            }
+          ],
+          "description": "Human-readable campaign name.",
+          "synonyms": [
+            "campaign name"
+          ]
+        },
+        {
+          "name": "utm_source",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "topValues": [
+            {
+              "value": "youtube",
+              "count": 1
+            },
+            {
+              "value": "linkedin",
+              "count": 1
+            },
+            {
+              "value": "instagram",
+              "count": 1
+            },
+            {
+              "value": "google",
+              "count": 1
+            },
+            {
+              "value": "facebook",
+              "count": 1
+            },
+            {
+              "value": "email",
+              "count": 1
+            }
+          ],
+          "description": "Traffic source / platform the campaign runs on.",
+          "synonyms": [
+            "source",
+            "platform",
+            "channel"
+          ]
+        },
+        {
+          "name": "channel_type",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 4,
+          "topValues": [
+            {
+              "value": "Paid Social",
+              "count": 3
+            },
+            {
+              "value": "Paid Search",
+              "count": 1
+            },
+            {
+              "value": "Influencer",
+              "count": 1
+            },
+            {
+              "value": "Email Marketing",
+              "count": 1
+            }
+          ],
+          "description": "Marketing channel group (Paid Social, Paid Search, Email Marketing, Influencer).",
+          "synonyms": [
+            "channel group",
+            "channel category"
+          ]
+        },
+        {
+          "name": "budget",
+          "type": "REAL",
+          "role": "measure",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "min": 3500,
+          "max": 18000,
+          "avg": 10666.67,
+          "sum": 64000,
+          "description": "Planned budget for the campaign.",
+          "unit": "currency"
+        },
+        {
+          "name": "spend",
+          "type": "REAL",
+          "role": "measure",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "min": 2900,
+          "max": 16450,
+          "avg": 9608.33,
+          "sum": 57650,
+          "description": "Amount actually spent so far. Use this (not budget) for ROI, ROAS and CAC.",
+          "synonyms": [
+            "cost",
+            "ad spend",
+            "marketing cost"
+          ],
+          "unit": "currency"
+        },
+        {
+          "name": "start_date",
+          "type": "TEXT",
+          "role": "date",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 5,
+          "dateFormat": "YYYY-MM-DD",
+          "min": "2026-09-01",
+          "max": "2026-10-15",
+          "description": "Date the campaign started (YYYY-MM-DD)."
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 3,
+          "topValues": [
+            {
+              "value": "active",
+              "count": 4
+            },
+            {
+              "value": "paused",
+              "count": 1
+            },
+            {
+              "value": "completed",
+              "count": 1
+            }
+          ],
+          "description": "Campaign lifecycle status: active, completed or paused. NOT an order status."
+        }
+      ],
+      "sampleRows": [
+        {
+          "id": "camp_01",
+          "name": "Festive Insta Reels",
+          "utm_source": "instagram",
+          "channel_type": "Paid Social",
+          "budget": 18000,
+          "spend": 16450,
+          "start_date": "2026-09-01",
+          "status": "active"
+        },
+        {
+          "id": "camp_02",
+          "name": "Google Search Brand",
+          "utm_source": "google",
+          "channel_type": "Paid Search",
+          "budget": 15000,
+          "spend": 14200,
+          "start_date": "2026-09-01",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "name": "customers",
+      "type": "table",
+      "description": "Customers and how they were acquired.",
+      "grain": "one row per customer",
+      "synonyms": [
+        "customer",
+        "users",
+        "buyers",
+        "clients"
+      ],
+      "rowCount": 120,
+      "primaryKey": [
+        "id"
+      ],
+      "foreignKeys": [],
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "role": "identifier",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 120,
+          "primaryKey": true,
+          "description": "Customer identifier (cust_001 …)."
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "role": "text",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 94,
+          "description": "Customer full name."
+        },
+        {
+          "name": "city",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "topValues": [
+            {
+              "value": "Hyderabad",
+              "count": 37
+            },
+            {
+              "value": "Mumbai",
+              "count": 29
+            },
+            {
+              "value": "Bangalore",
+              "count": 24
+            },
+            {
+              "value": "Pune",
+              "count": 15
+            },
+            {
+              "value": "Delhi",
+              "count": 10
+            },
+            {
+              "value": "Chennai",
+              "count": 5
+            }
+          ],
+          "description": "Customer city.",
+          "synonyms": [
+            "location",
+            "region"
+          ]
+        },
+        {
+          "name": "signup_date",
+          "type": "TEXT",
+          "role": "date",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 83,
+          "dateFormat": "YYYY-MM-DD",
+          "min": "2026-04-11",
+          "max": "2026-09-03",
+          "description": "Date the customer signed up (YYYY-MM-DD)."
+        },
+        {
+          "name": "segment",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 3,
+          "topValues": [
+            {
+              "value": "returning",
+              "count": 47
+            },
+            {
+              "value": "standard",
+              "count": 45
+            },
+            {
+              "value": "vip",
+              "count": 28
+            }
+          ],
+          "description": "Customer value segment: standard, returning or vip."
+        },
+        {
+          "name": "acquisition_channel",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 6,
+          "topValues": [
+            {
+              "value": "instagram",
+              "count": 39
+            },
+            {
+              "value": "google",
+              "count": 30
+            },
+            {
+              "value": "facebook",
+              "count": 15
+            },
+            {
+              "value": "email",
+              "count": 14
+            },
+            {
+              "value": "youtube",
+              "count": 12
+            },
+            {
+              "value": "organic",
+              "count": 10
+            }
+          ],
+          "description": "utm_source that first brought the customer in.",
+          "synonyms": [
+            "acquired from",
+            "source of customer"
+          ]
+        }
+      ],
+      "sampleRows": [
+        {
+          "id": "cust_001",
+          "name": "Siddharth Reddy",
+          "city": "Hyderabad",
+          "signup_date": "2026-06-25",
+          "segment": "standard",
+          "acquisition_channel": "instagram"
+        },
+        {
+          "id": "cust_002",
+          "name": "Priya Kulkarni",
+          "city": "Delhi",
+          "signup_date": "2026-04-17",
+          "segment": "standard",
+          "acquisition_channel": "google"
+        }
+      ]
+    },
+    {
+      "name": "order_items",
+      "type": "table",
+      "description": "Line items (products) within each order.",
+      "grain": "one row per product line in an order",
+      "synonyms": [
+        "items",
+        "products",
+        "line items",
+        "basket"
+      ],
+      "rowCount": 693,
+      "primaryKey": [
+        "id"
+      ],
+      "foreignKeys": [
+        {
+          "column": "order_id",
+          "references": "orders.id"
+        }
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "role": "identifier",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 693,
+          "primaryKey": true,
+          "description": "Line item identifier."
+        },
+        {
+          "name": "order_id",
+          "type": "TEXT",
+          "role": "foreign_key",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 450,
+          "references": "orders.id",
+          "description": "Parent order (→ orders.id)."
+        },
+        {
+          "name": "category",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 4,
+          "topValues": [
+            {
+              "value": "Fitness",
+              "count": 189
+            },
+            {
+              "value": "Apparel",
+              "count": 180
+            },
+            {
+              "value": "Electronics",
+              "count": 175
+            },
+            {
+              "value": "Home",
+              "count": 149
+            }
+          ],
+          "description": "Product category: Apparel, Electronics, Fitness or Home.",
+          "synonyms": [
+            "product category"
+          ]
+        },
+        {
+          "name": "product_name",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 13,
+          "topValues": [
+            {
+              "value": "Resistance Bands Set",
+              "count": 67
+            },
+            {
+              "value": "Yoga Mat",
+              "count": 66
+            },
+            {
+              "value": "Desk Lamp Pro",
+              "count": 64
+            },
+            {
+              "value": "Running Tee",
+              "count": 63
+            },
+            {
+              "value": "Performance Hoodie",
+              "count": 63
+            },
+            {
+              "value": "Smart Bottle",
+              "count": 56
+            },
+            {
+              "value": "Travel Jacket",
+              "count": 54
+            },
+            {
+              "value": "Ergonomic Stand",
+              "count": 50
+            },
+            {
+              "value": "Wireless Earbuds",
+              "count": 49
+            },
+            {
+              "value": "Smart Watch",
+              "count": 43
+            },
+            {
+              "value": "Portable Speaker",
+              "count": 42
+            },
+            {
+              "value": "USB-C Hub",
+              "count": 41
+            },
+            {
+              "value": "Air Purifier Mini",
+              "count": 35
+            }
+          ],
+          "description": "Product name.",
+          "synonyms": [
+            "product",
+            "item"
+          ]
+        },
+        {
+          "name": "qty",
+          "type": "INTEGER",
+          "role": "measure",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 3,
+          "min": 1,
+          "max": 3,
+          "avg": 1.28,
+          "sum": 886,
+          "description": "Units of the product in this line.",
+          "synonyms": [
+            "quantity",
+            "units"
+          ]
+        },
+        {
+          "name": "unit_price",
+          "type": "REAL",
+          "role": "measure",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 13,
+          "min": 24.99,
+          "max": 149.99,
+          "avg": 65.57,
+          "sum": 45438.07,
+          "description": "List price per unit before order-level discount.",
+          "unit": "currency"
+        }
+      ],
+      "sampleRows": [
+        {
+          "id": 1,
+          "order_id": "ord_0001",
+          "category": "Fitness",
+          "product_name": "Resistance Bands Set",
+          "qty": 1,
+          "unit_price": 24.99
+        },
+        {
+          "id": 2,
+          "order_id": "ord_0001",
+          "category": "Apparel",
+          "product_name": "Running Tee",
+          "qty": 1,
+          "unit_price": 29.99
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "type": "table",
+      "description": "Customer orders, attributed to a campaign when one drove the order.",
+      "grain": "one row per order",
+      "synonyms": [
+        "order",
+        "purchases",
+        "sales",
+        "transactions"
+      ],
+      "rowCount": 450,
+      "primaryKey": [
+        "id"
+      ],
+      "foreignKeys": [
+        {
+          "column": "campaign_id",
+          "references": "campaigns.id"
+        },
+        {
+          "column": "customer_id",
+          "references": "customers.id"
+        }
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "role": "identifier",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 450,
+          "primaryKey": true,
+          "description": "Order identifier (ord_0001 …)."
+        },
+        {
+          "name": "customer_id",
+          "type": "TEXT",
+          "role": "foreign_key",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 117,
+          "references": "customers.id",
+          "description": "The customer who placed the order (→ customers.id)."
+        },
+        {
+          "name": "campaign_id",
+          "type": "TEXT",
+          "role": "foreign_key",
+          "nullable": true,
+          "nullCount": 46,
+          "distinctCount": 6,
+          "references": "campaigns.id",
+          "description": "Campaign that drove the order (→ campaigns.id). NULL for organic / unattributed orders — use LEFT JOIN to keep them."
+        },
+        {
+          "name": "utm_source",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 7,
+          "topValues": [
+            {
+              "value": "instagram",
+              "count": 130
+            },
+            {
+              "value": "google",
+              "count": 117
+            },
+            {
+              "value": "youtube",
+              "count": 53
+            },
+            {
+              "value": "email",
+              "count": 50
+            },
+            {
+              "value": "organic",
+              "count": 46
+            },
+            {
+              "value": "facebook",
+              "count": 37
+            },
+            {
+              "value": "linkedin",
+              "count": 17
+            }
+          ],
+          "description": "Traffic source of the order, including 'organic' for unpaid traffic.",
+          "synonyms": [
+            "source",
+            "channel"
+          ]
+        },
+        {
+          "name": "is_first_order",
+          "type": "INTEGER",
+          "role": "flag",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 2,
+          "topValues": [
+            {
+              "value": 0,
+              "count": 333
+            },
+            {
+              "value": 1,
+              "count": 117
+            }
+          ],
+          "description": "1 if this was the customer's first ever order, else 0.",
+          "synonyms": [
+            "new customer order",
+            "first purchase"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "role": "dimension",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 3,
+          "topValues": [
+            {
+              "value": "completed",
+              "count": 382
+            },
+            {
+              "value": "cancelled",
+              "count": 37
+            },
+            {
+              "value": "refunded",
+              "count": 31
+            }
+          ],
+          "description": "Order status: completed, cancelled or refunded. Revenue normally counts only completed orders."
+        },
+        {
+          "name": "discount_applied",
+          "type": "REAL",
+          "role": "measure",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 4,
+          "min": 0,
+          "max": 25,
+          "avg": 5.61,
+          "sum": 2525,
+          "description": "Discount amount taken off this order.",
+          "unit": "currency"
+        },
+        {
+          "name": "order_total",
+          "type": "REAL",
+          "role": "measure",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 144,
+          "min": 10,
+          "max": 779.93,
+          "avg": 124.34,
+          "sum": 55951.22,
+          "description": "Net amount paid for the order after discount (item subtotal − discount_applied).",
+          "synonyms": [
+            "revenue",
+            "sales amount",
+            "order value"
+          ],
+          "unit": "currency"
+        },
+        {
+          "name": "order_date",
+          "type": "TEXT",
+          "role": "date",
+          "nullable": false,
+          "nullCount": 0,
+          "distinctCount": 450,
+          "dateFormat": "YYYY-MM-DD HH:MM:SS",
+          "min": "2026-09-07 15:34:00",
+          "max": "2026-12-07 06:05:00",
+          "description": "Order timestamp (YYYY-MM-DD HH:MM:SS)."
+        }
+      ],
+      "sampleRows": [
+        {
+          "id": "ord_0001",
+          "customer_id": "cust_026",
+          "campaign_id": "camp_01",
+          "utm_source": "instagram",
+          "is_first_order": 1,
+          "status": "completed",
+          "discount_applied": 0,
+          "order_total": 54.98,
+          "order_date": "2026-09-07 15:34:00"
+        },
+        {
+          "id": "ord_0002",
+          "customer_id": "cust_100",
+          "campaign_id": null,
+          "utm_source": "organic",
+          "is_first_order": 1,
+          "status": "completed",
+          "discount_applied": 0,
+          "order_total": 99.96,
+          "order_date": "2026-09-08 12:17:00"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "order_items.order_id",
+      "to": "orders.id",
+      "type": "many-to-one"
+    },
+    {
+      "from": "orders.campaign_id",
+      "to": "campaigns.id",
+      "type": "many-to-one"
+    },
+    {
+      "from": "orders.customer_id",
+      "to": "customers.id",
+      "type": "many-to-one"
+    }
+  ],
+  "metrics": {
+    "revenue": {
+      "description": "Net revenue from completed orders.",
+      "sql": "SUM(CASE WHEN orders.status = 'completed' THEN orders.order_total ELSE 0 END)",
+      "synonyms": [
+        "sales",
+        "income",
+        "turnover"
+      ]
+    },
+    "gross_merchandise_value": {
+      "description": "Product value of line items before order-level discounts (all order statuses).",
+      "sql": "SUM(order_items.qty * order_items.unit_price)",
+      "synonyms": [
+        "GMV",
+        "product sales"
+      ]
+    },
+    "order_count": {
+      "description": "Number of orders.",
+      "sql": "COUNT(DISTINCT orders.id)"
+    },
+    "average_order_value": {
+      "description": "Revenue per completed order.",
+      "sql": "ROUND(SUM(CASE WHEN orders.status='completed' THEN orders.order_total END) / NULLIF(COUNT(CASE WHEN orders.status='completed' THEN 1 END), 0), 2)",
+      "synonyms": [
+        "AOV",
+        "basket size"
+      ]
+    },
+    "roas": {
+      "description": "Return on ad spend per campaign = completed revenue ÷ campaign spend. Aggregate revenue per campaign FIRST, then divide by campaigns.spend (spend is one value per campaign — never SUM it across joined order rows).",
+      "sql": "WITH r AS (SELECT campaign_id, SUM(order_total) AS revenue FROM orders WHERE status='completed' GROUP BY campaign_id) SELECT c.name, ROUND(COALESCE(r.revenue,0) / NULLIF(c.spend,0), 2) AS roas FROM campaigns c LEFT JOIN r ON r.campaign_id = c.id",
+      "synonyms": [
+        "ROI",
+        "return on investment",
+        "return on ad spend",
+        "revenue per spend"
+      ]
+    },
+    "cac": {
+      "description": "Customer acquisition cost per campaign = spend ÷ number of first orders attributed to the campaign.",
+      "sql": "WITH f AS (SELECT campaign_id, COUNT(*) AS new_customers FROM orders WHERE is_first_order = 1 GROUP BY campaign_id) SELECT c.name, ROUND(c.spend / NULLIF(f.new_customers,0), 2) AS cac FROM campaigns c LEFT JOIN f ON f.campaign_id = c.id",
+      "synonyms": [
+        "acquisition cost",
+        "cost per acquisition",
+        "CPA"
+      ]
+    },
+    "budget_utilisation": {
+      "description": "Share of planned budget already spent.",
+      "sql": "ROUND(100.0 * campaigns.spend / NULLIF(campaigns.budget, 0), 1)",
+      "synonyms": [
+        "budget used",
+        "spend vs budget",
+        "pacing"
+      ]
+    },
+    "cancellation_rate": {
+      "description": "Percent of orders cancelled or refunded.",
+      "sql": "ROUND(100.0 * SUM(CASE WHEN orders.status IN ('cancelled','refunded') THEN 1 ELSE 0 END) / COUNT(*), 1)",
+      "synonyms": [
+        "refund rate",
+        "return rate"
+      ]
+    },
+    "repeat_order_share": {
+      "description": "Percent of orders placed by customers who had ordered before.",
+      "sql": "ROUND(100.0 * SUM(CASE WHEN orders.is_first_order = 0 THEN 1 ELSE 0 END) / COUNT(*), 1)",
+      "synonyms": [
+        "repeat rate",
+        "retention"
+      ]
+    }
+  },
+  "businessRules": [
+    "Revenue means completed orders only unless the user says otherwise.",
+    "Organic orders have campaign_id NULL and utm_source 'organic'; LEFT JOIN campaigns so they are not dropped.",
+    "campaigns.status (active/completed/paused) is unrelated to orders.status (completed/cancelled/refunded).",
+    "campaigns.spend is one value per campaign: aggregate orders per campaign first, then join, to avoid multiplying spend.",
+    "Revenue by product category must use order_items (qty * unit_price), because order_total is per order, not per product."
+  ],
+  "exampleQuestions": [
+    "What is the total revenue from completed orders?",
+    "Which campaign has the best ROAS?",
+    "Show the monthly revenue trend",
+    "Revenue share by utm source",
+    "What is the customer acquisition cost per campaign?",
+    "Top 5 products by units sold",
+    "Cancellation rate by channel",
+    "Which city has the most VIP customers?"
+  ]
+}

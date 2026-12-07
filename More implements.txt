@@ -1,0 +1,36 @@
+1. Architecture & Agent Graph (LangGraph)
+Instead of a single prompt-to-query call, structure this as a stateful, cyclic LangGraph agent with 5 nodes:
+
+Schema Discovery Node (discover_schema)
+
+Connects to MongoDB Atlas and runs list_collection_names().
+
+Samples 3–5 documents per collection to dynamically infer field names, nested keys, and data types—zero hardcoded schemas.
+
+Caches the inferred schema in agent state so it doesn't re-scan on retries.
+
+Query Planner & MQL Generator (generate_mql)
+
+Takes the user's natural language question + inferred schema.
+
+Uses structured output (Pydantic) to return: collection_name, pipeline (a valid JSON MongoDB aggregation pipeline), and chart_type (bar, line, pie, table, or metric).
+
+Read-Only Guardrail Node (validate_guardrail)
+
+Deterministic Python check before touching the database.
+
+Blocks destructive stages: Rejects any pipeline containing $out, $merge, drop, delete, update, or insert.
+
+Enforces limits: Automatically injects or caps $limit (e.g., max 500 docs) so a bad query can't crash the app.
+
+Execution & Self-Repair Loop (execute_mql)
+
+Runs db[collection].aggregate(pipeline) with a strict timeout (maxTimeMS=5000).
+
+If it fails (syntax error, wrong field name, type mismatch): captures the exact PyMongoError message, increments retry_count, and routes back to generate_mql with the error trace.
+
+Hard retry cap: Stops at retry_count == 3 and returns a clean fallback explanation.
+
+Visualization & Insight Node (synthesize_response)
+
+Converts the returned JSON rows into a dynamic chart (Plotly/Recharts) + data table and writes a 2–3 sentence analytical summary.

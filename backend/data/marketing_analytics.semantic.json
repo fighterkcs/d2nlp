@@ -1,0 +1,128 @@
+{
+  "database": {
+    "name": "Marketing Analytics",
+    "description": "E-commerce marketing performance data: paid campaigns, the customers they acquire, the orders those customers place and the products in each order. Used to measure revenue, ROI/ROAS, acquisition and retention by channel, campaign, city and product category.",
+    "domain": "marketing",
+    "grain_notes": "One row per campaign / customer / order / order line. Amounts are in the store currency (not stated in the data).",
+    "date_coverage": "Orders Sep–Dec 2026; customer signups Apr–Sep 2026; campaigns started Sep–Oct 2026."
+  },
+  "tables": {
+    "campaigns": {
+      "description": "Marketing campaigns with their planned budget and actual spend.",
+      "grain": "one row per campaign",
+      "synonyms": ["campaign", "ads", "marketing campaigns", "promotions"],
+      "columns": {
+        "id": { "description": "Campaign identifier (camp_01 …)." },
+        "name": { "description": "Human-readable campaign name.", "synonyms": ["campaign name"] },
+        "utm_source": { "description": "Traffic source / platform the campaign runs on.", "synonyms": ["source", "platform", "channel"] },
+        "channel_type": { "description": "Marketing channel group (Paid Social, Paid Search, Email Marketing, Influencer).", "synonyms": ["channel group", "channel category"] },
+        "budget": { "description": "Planned budget for the campaign.", "unit": "currency" },
+        "spend": { "description": "Amount actually spent so far. Use this (not budget) for ROI, ROAS and CAC.", "unit": "currency", "synonyms": ["cost", "ad spend", "marketing cost"] },
+        "start_date": { "description": "Date the campaign started (YYYY-MM-DD)." },
+        "status": { "description": "Campaign lifecycle status: active, completed or paused. NOT an order status." }
+      }
+    },
+    "customers": {
+      "description": "Customers and how they were acquired.",
+      "grain": "one row per customer",
+      "synonyms": ["customer", "users", "buyers", "clients"],
+      "columns": {
+        "id": { "description": "Customer identifier (cust_001 …)." },
+        "name": { "description": "Customer full name." },
+        "city": { "description": "Customer city.", "synonyms": ["location", "region"] },
+        "signup_date": { "description": "Date the customer signed up (YYYY-MM-DD)." },
+        "segment": { "description": "Customer value segment: standard, returning or vip." },
+        "acquisition_channel": { "description": "utm_source that first brought the customer in.", "synonyms": ["acquired from", "source of customer"] }
+      }
+    },
+    "orders": {
+      "description": "Customer orders, attributed to a campaign when one drove the order.",
+      "grain": "one row per order",
+      "synonyms": ["order", "purchases", "sales", "transactions"],
+      "columns": {
+        "id": { "description": "Order identifier (ord_0001 …)." },
+        "customer_id": { "description": "The customer who placed the order (→ customers.id)." },
+        "campaign_id": { "description": "Campaign that drove the order (→ campaigns.id). NULL for organic / unattributed orders — use LEFT JOIN to keep them." },
+        "utm_source": { "description": "Traffic source of the order, including 'organic' for unpaid traffic.", "synonyms": ["source", "channel"] },
+        "is_first_order": { "description": "1 if this was the customer's first ever order, else 0.", "synonyms": ["new customer order", "first purchase"] },
+        "status": { "description": "Order status: completed, cancelled or refunded. Revenue normally counts only completed orders." },
+        "discount_applied": { "description": "Discount amount taken off this order.", "unit": "currency" },
+        "order_total": { "description": "Net amount paid for the order after discount (item subtotal − discount_applied).", "unit": "currency", "synonyms": ["revenue", "sales amount", "order value"] },
+        "order_date": { "description": "Order timestamp (YYYY-MM-DD HH:MM:SS)." }
+      }
+    },
+    "order_items": {
+      "description": "Line items (products) within each order.",
+      "grain": "one row per product line in an order",
+      "synonyms": ["items", "products", "line items", "basket"],
+      "columns": {
+        "id": { "description": "Line item identifier." },
+        "order_id": { "description": "Parent order (→ orders.id)." },
+        "category": { "description": "Product category: Apparel, Electronics, Fitness or Home.", "synonyms": ["product category"] },
+        "product_name": { "description": "Product name.", "synonyms": ["product", "item"] },
+        "qty": { "description": "Units of the product in this line.", "synonyms": ["quantity", "units"] },
+        "unit_price": { "description": "List price per unit before order-level discount.", "unit": "currency" }
+      }
+    }
+  },
+  "metrics": {
+    "revenue": {
+      "description": "Net revenue from completed orders.",
+      "sql": "SUM(CASE WHEN orders.status = 'completed' THEN orders.order_total ELSE 0 END)",
+      "synonyms": ["sales", "income", "turnover"]
+    },
+    "gross_merchandise_value": {
+      "description": "Product value of line items before order-level discounts (all order statuses).",
+      "sql": "SUM(order_items.qty * order_items.unit_price)",
+      "synonyms": ["GMV", "product sales"]
+    },
+    "order_count": { "description": "Number of orders.", "sql": "COUNT(DISTINCT orders.id)" },
+    "average_order_value": {
+      "description": "Revenue per completed order.",
+      "sql": "ROUND(SUM(CASE WHEN orders.status='completed' THEN orders.order_total END) / NULLIF(COUNT(CASE WHEN orders.status='completed' THEN 1 END), 0), 2)",
+      "synonyms": ["AOV", "basket size"]
+    },
+    "roas": {
+      "description": "Return on ad spend per campaign = completed revenue ÷ campaign spend. Aggregate revenue per campaign FIRST, then divide by campaigns.spend (spend is one value per campaign — never SUM it across joined order rows).",
+      "sql": "WITH r AS (SELECT campaign_id, SUM(order_total) AS revenue FROM orders WHERE status='completed' GROUP BY campaign_id) SELECT c.name, ROUND(COALESCE(r.revenue,0) / NULLIF(c.spend,0), 2) AS roas FROM campaigns c LEFT JOIN r ON r.campaign_id = c.id",
+      "synonyms": ["ROI", "return on investment", "return on ad spend", "revenue per spend"]
+    },
+    "cac": {
+      "description": "Customer acquisition cost per campaign = spend ÷ number of first orders attributed to the campaign.",
+      "sql": "WITH f AS (SELECT campaign_id, COUNT(*) AS new_customers FROM orders WHERE is_first_order = 1 GROUP BY campaign_id) SELECT c.name, ROUND(c.spend / NULLIF(f.new_customers,0), 2) AS cac FROM campaigns c LEFT JOIN f ON f.campaign_id = c.id",
+      "synonyms": ["acquisition cost", "cost per acquisition", "CPA"]
+    },
+    "budget_utilisation": {
+      "description": "Share of planned budget already spent.",
+      "sql": "ROUND(100.0 * campaigns.spend / NULLIF(campaigns.budget, 0), 1)",
+      "synonyms": ["budget used", "spend vs budget", "pacing"]
+    },
+    "cancellation_rate": {
+      "description": "Percent of orders cancelled or refunded.",
+      "sql": "ROUND(100.0 * SUM(CASE WHEN orders.status IN ('cancelled','refunded') THEN 1 ELSE 0 END) / COUNT(*), 1)",
+      "synonyms": ["refund rate", "return rate"]
+    },
+    "repeat_order_share": {
+      "description": "Percent of orders placed by customers who had ordered before.",
+      "sql": "ROUND(100.0 * SUM(CASE WHEN orders.is_first_order = 0 THEN 1 ELSE 0 END) / COUNT(*), 1)",
+      "synonyms": ["repeat rate", "retention"]
+    }
+  },
+  "business_rules": [
+    "Revenue means completed orders only unless the user says otherwise.",
+    "Organic orders have campaign_id NULL and utm_source 'organic'; LEFT JOIN campaigns so they are not dropped.",
+    "campaigns.status (active/completed/paused) is unrelated to orders.status (completed/cancelled/refunded).",
+    "campaigns.spend is one value per campaign: aggregate orders per campaign first, then join, to avoid multiplying spend.",
+    "Revenue by product category must use order_items (qty * unit_price), because order_total is per order, not per product."
+  ],
+  "example_questions": [
+    "What is the total revenue from completed orders?",
+    "Which campaign has the best ROAS?",
+    "Show the monthly revenue trend",
+    "Revenue share by utm source",
+    "What is the customer acquisition cost per campaign?",
+    "Top 5 products by units sold",
+    "Cancellation rate by channel",
+    "Which city has the most VIP customers?"
+  ]
+}
